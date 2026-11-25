@@ -18,7 +18,7 @@ import { defaultHubWsUrl, useHub } from './useHub.ts';
 
 export function App() {
   const [wsUrl] = useState(defaultHubWsUrl);
-  const { status, error, cities, nodesByHost, expand, reconnect } = useHub(wsUrl);
+  const { status, error, cities, nodesByHost, recentIds, expand, reconnect } = useHub(wsUrl);
   const [selected, setSelected] = useState<SelectionTarget | null>(null);
   const [hovered, setHovered] = useState<SelectionTarget | null>(null);
   const [cameraGoal, setCameraGoal] = useState<CameraGoal | null>(null);
@@ -177,6 +177,7 @@ export function App() {
         <Scene
           items={items}
           cameraGoal={cameraGoal}
+          recentIds={recentIds}
           selected={selected}
           hovered={hovered}
           onHover={setHovered}

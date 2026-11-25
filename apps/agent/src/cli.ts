@@ -20,6 +20,7 @@ Usage: net-os-agent [options]
   --state <file>     where the host id is stored (default ~/.net-os/agent.json)
   --host-id <id>     override the stored host id
   --token <token>    agent token (or env NET_OS_AGENT_TOKEN)
+  --no-watch         disable live file-system watching
   -h, --help
 `;
 
@@ -34,6 +35,7 @@ const { values } = parseArgs({
     state: { type: 'string', default: join(homedir(), '.net-os', 'agent.json') },
     'host-id': { type: 'string' },
     token: { type: 'string' },
+    'no-watch': { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -62,6 +64,7 @@ const agent = startAgent({
   maxNodes,
   ignore: values.ignore ?? DEFAULT_IGNORE,
   token: values.token ?? process.env.NET_OS_AGENT_TOKEN,
+  watch: !values['no-watch'],
   log,
 });
 log(`host id ${hostId}`);

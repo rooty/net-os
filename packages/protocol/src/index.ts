@@ -107,10 +107,22 @@ const AgentError = z.object({
   message: z.string(),
 });
 
+export const FsDeltaSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('upsert'), node: FsNodeSchema }),
+  z.object({ op: z.literal('remove'), path: z.string().min(1) }),
+]);
+export type FsDelta = z.infer<typeof FsDeltaSchema>;
+
+const AgentDelta = z.object({
+  type: z.literal('agent.delta'),
+  deltas: z.array(FsDeltaSchema).min(1),
+});
+
 export const AgentToHubSchema = z.discriminatedUnion('type', [
   AgentHello,
   AgentSnapshot,
   AgentExpanded,
+  AgentDelta,
   AgentError,
 ]);
 export type AgentToHub = z.infer<typeof AgentToHubSchema>;
@@ -192,10 +204,17 @@ const HubNodes = z.object({
   nodes: z.array(FsNodeSchema),
 });
 
+const HubDelta = z.object({
+  type: z.literal('hub.delta'),
+  hostId: z.string(),
+  deltas: z.array(FsDeltaSchema).min(1),
+});
+
 export const HubToClientSchema = z.discriminatedUnion('type', [
   HubWelcome,
   HubCities,
   HubNodes,
+  HubDelta,
   HubError,
 ]);
 export type HubToClient = z.infer<typeof HubToClientSchema>;

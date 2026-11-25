@@ -12,6 +12,7 @@ import {
   type HubToAgent,
 } from '@net-os/protocol';
 import { DEFAULT_IGNORE, isWithin, scan } from './scan.ts';
+import { watchRoots, type WatchHandle } from './watch.ts';
 
 export interface AgentOptions {
   /** Hub base URL, e.g. `ws://127.0.0.1:7777`. */
@@ -30,6 +31,8 @@ export interface AgentOptions {
   maxNodes?: number;
   /** Reconnect automatically after the connection drops (default true). */
   reconnect?: boolean;
+  /** Watch roots for live file-system deltas (default true). */
+  watch?: boolean;
   log?: (msg: string) => void;
 }
 
@@ -49,6 +52,7 @@ export function startAgent(options: AgentOptions): AgentHandle {
 
   let state: AgentState = 'connecting';
   let ws: WebSocket | null = null;
+  let watcher: WatchHandle | null = null;
   let attempt = 0;
   let retryTimer: NodeJS.Timeout | null = null;
 
@@ -78,6 +82,13 @@ export function startAgent(options: AgentOptions): AgentHandle {
         attempt = 0;
         log(`connected to ${url}`);
         await sendSnapshots(socket);
+        if (options.watch !== false && !watcher && state === 'online') {
+          watcher = watchRoots(roots, { ignore, log }, (deltas) => {
+            if (ws?.readyState === WebSocket.OPEN) {
+              send(ws, { type: 'agent.delta', deltas });
+            }
+          });
+        }
         break;
       case 'hub.expand': {
         const path = resolve(msg.path);
@@ -155,6 +166,8 @@ export function startAgent(options: AgentOptions): AgentHandle {
     async stop() {
       state = 'stopped';
       if (retryTimer) clearTimeout(retryTimer);
+      watcher?.close();
+      watcher = null;
       const socket = ws;
       if (!socket || socket.readyState === WebSocket.CLOSED) return;
       await new Promise<void>((done) => {

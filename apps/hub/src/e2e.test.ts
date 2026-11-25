@@ -98,6 +98,8 @@ const isNodes = (m: HubToClient): m is Extract<HubToClient, { type: 'hub.nodes' 
   m.type === 'hub.nodes';
 const isError = (m: HubToClient): m is Extract<HubToClient, { type: 'hub.error' }> =>
   m.type === 'hub.error';
+const isDelta = (m: HubToClient): m is Extract<HubToClient, { type: 'hub.delta' }> =>
+  m.type === 'hub.delta';
 
 async function makeTree(prefix: string) {
   const dir = await mkdtemp(join(tmpdir(), `net-os-${prefix}-`));
@@ -224,5 +226,37 @@ describe('hub + agents end-to-end', () => {
     });
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { hostId: string }[])[0]!.hostId).toBe('host-a');
+  });
+
+  it('streams live file creations and deletions as deltas', async () => {
+    const c = await client('client-secret');
+    agent('host-a', dirs[0]!, 'agent-secret');
+    await c.waitFor((m) => isCities(m) && m.cities.some((x) => x.online && x.nodeCount > 0));
+    c.send({ type: 'client.subscribe', hostId: 'host-a' });
+    await c.waitFor((m) => isNodes(m) && m.hostId === 'host-a' && m.reset);
+
+    // Allow fs.watch to attach
+    await new Promise((r) => setTimeout(r, 80));
+
+    const liveFile = join(dirs[0]!, 'live-created.ts');
+    await writeFile(liveFile, 'export const live = true;');
+    const upserted = await c.waitFor(
+      (m) =>
+        isDelta(m) &&
+        m.hostId === 'host-a' &&
+        m.deltas.some((d) => d.op === 'upsert' && d.node.path === liveFile),
+    );
+    expect(upserted.type).toBe('hub.delta');
+    expect(hub.nodes('host-a').some((n) => n.path === liveFile)).toBe(true);
+
+    await rm(liveFile);
+    const removed = await c.waitFor(
+      (m) =>
+        isDelta(m) &&
+        m.hostId === 'host-a' &&
+        m.deltas.some((d) => d.op === 'remove' && d.path === liveFile),
+    );
+    expect(removed.type).toBe('hub.delta');
+    expect(hub.nodes('host-a').some((n) => n.path === liveFile)).toBe(false);
   });
 });

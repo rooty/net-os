@@ -4,9 +4,11 @@ import {
   HubToClientSchema,
   PROTOCOL_VERSION,
   encode,
+  nodeId,
   parseMessage,
   type City,
   type ClientToHub,
+  type FsDelta,
   type FsNode,
 } from '@net-os/protocol';
 
@@ -18,6 +20,8 @@ export interface HubState {
   cities: City[];
   /** `hostId -> Map<path, FsNode>` */
   nodesByHost: Map<string, Map<string, FsNode>>;
+  /** Recently upserted `hostId:path` keys for brief highlight animation. */
+  recentIds: Set<string>;
   expand: (hostId: string, path: string, depth?: number) => void;
   reconnect: () => void;
 }
@@ -54,11 +58,34 @@ function mergeIntoHostMap(
   return next;
 }
 
+function applyDeltasToHostMap(
+  prev: Map<string, Map<string, FsNode>>,
+  hostId: string,
+  deltas: FsDelta[],
+): Map<string, Map<string, FsNode>> {
+  const next = new Map(prev);
+  const hostMap = new Map(prev.get(hostId) ?? []);
+  for (const d of deltas) {
+    if (d.op === 'upsert') {
+      hostMap.set(d.node.path, d.node);
+    } else {
+      hostMap.delete(d.path);
+      const prefix = d.path.endsWith('/') ? d.path : d.path + '/';
+      for (const key of hostMap.keys()) {
+        if (key.startsWith(prefix)) hostMap.delete(key);
+      }
+    }
+  }
+  next.set(hostId, hostMap);
+  return next;
+}
+
 export function useHub(wsUrl: string, token?: string): HubState {
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
   const [nodesByHost, setNodesByHost] = useState<Map<string, Map<string, FsNode>>>(() => new Map());
+  const [recentIds, setRecentIds] = useState<Set<string>>(() => new Set());
 
   const wsRef = useRef<WebSocket | null>(null);
   const subscribedRef = useRef<Set<string>>(new Set());
@@ -75,6 +102,23 @@ export function useHub(wsUrl: string, token?: string): HubState {
     let disposed = false;
     let retryTimer: number | undefined;
     let attempt = 0;
+
+    const flashIds = (ids: string[]) => {
+      if (ids.length === 0) return;
+      setRecentIds((prev) => {
+        const next = new Set(prev);
+        for (const id of ids) next.add(id);
+        return next;
+      });
+      window.setTimeout(() => {
+        if (disposed) return;
+        setRecentIds((prev) => {
+          const next = new Set(prev);
+          for (const id of ids) next.delete(id);
+          return next;
+        });
+      }, 1500);
+    };
 
     const connect = () => {
       if (disposed) return;
@@ -115,6 +159,14 @@ export function useHub(wsUrl: string, token?: string): HubState {
           case 'hub.nodes':
             setNodesByHost((prev) => mergeIntoHostMap(prev, msg.hostId, msg.nodes, msg.reset));
             break;
+          case 'hub.delta': {
+            setNodesByHost((prev) => applyDeltasToHostMap(prev, msg.hostId, msg.deltas));
+            const upserted = msg.deltas
+              .filter((d): d is Extract<FsDelta, { op: 'upsert' }> => d.op === 'upsert')
+              .map((d) => nodeId(msg.hostId, d.node.path));
+            flashIds(upserted);
+            break;
+          }
           case 'hub.error':
             setError(msg.message);
             break;
@@ -160,5 +212,5 @@ export function useHub(wsUrl: string, token?: string): HubState {
     setEpoch((e) => e + 1);
   }, []);
 
-  return { status, error, cities, nodesByHost, expand, reconnect };
+  return { status, error, cities, nodesByHost, recentIds, expand, reconnect };
 }

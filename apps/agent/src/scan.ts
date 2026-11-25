@@ -22,7 +22,7 @@ function errorCode(err: unknown): string {
   return 'EUNKNOWN';
 }
 
-async function statNode(path: string, parent: string | null): Promise<FsNode> {
+export async function statNode(path: string, parent: string | null): Promise<FsNode> {
   const name = basename(path) || path;
   try {
     const st = await lstat(path);

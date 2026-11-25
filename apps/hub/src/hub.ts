@@ -16,6 +16,7 @@ import {
   type AgentToHub,
   type City,
   type ClientToHub,
+  type FsDelta,
   type FsNode,
   type HubToAgent,
   type HubToClient,
@@ -123,6 +124,21 @@ export async function startHub(options: HubOptions = {}): Promise<HubHandle> {
     for (const n of nodes) state.nodes.set(n.path, n);
   };
 
+  /** Apply incremental file-system deltas to the host cache. */
+  const applyDeltas = (state: CityState, deltas: FsDelta[]) => {
+    for (const d of deltas) {
+      if (d.op === 'upsert') {
+        state.nodes.set(d.node.path, d.node);
+      } else {
+        state.nodes.delete(d.path);
+        const prefix = d.path.endsWith('/') ? d.path : d.path + '/';
+        for (const key of state.nodes.keys()) {
+          if (key.startsWith(prefix)) state.nodes.delete(key);
+        }
+      }
+    }
+  };
+
   // ---------------------------------------------------------------- agents
 
   function onAgent(ws: WebSocket) {
@@ -197,6 +213,19 @@ export async function startHub(options: HubOptions = {}): Promise<HubHandle> {
           }
           mergeNodes(state, msg.nodes);
           publishNodes(state.city.hostId, msg.nodes, req?.client);
+          broadcastCities();
+          break;
+        }
+        case 'agent.delta': {
+          applyDeltas(state, msg.deltas);
+          const out: HubToClient = {
+            type: 'hub.delta',
+            hostId: state.city.hostId,
+            deltas: msg.deltas,
+          };
+          for (const c of clients) {
+            if (c.subscriptions.has(state.city.hostId)) send(c.ws, out);
+          }
           broadcastCities();
           break;
         }

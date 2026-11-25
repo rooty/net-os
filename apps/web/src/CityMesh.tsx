@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { CityLayout, CityPlacement } from '@net-os/layout';
-import type { City } from '@net-os/protocol';
+import { nodeId, type City } from '@net-os/protocol';
 import { blockColor, floorColor } from './colors.ts';
 import type { SelectionTarget } from './navigation.ts';
 
@@ -11,6 +11,7 @@ interface CityMeshProps {
   city: City;
   placement: CityPlacement;
   layout: CityLayout;
+  recentIds: Set<string>;
   selected: SelectionTarget | null;
   hovered: SelectionTarget | null;
   onHover: (target: SelectionTarget | null) => void;
@@ -28,6 +29,7 @@ export function CityMesh({
   city,
   placement,
   layout,
+  recentIds,
   selected,
   hovered,
   onHover,
@@ -72,13 +74,17 @@ export function CityMesh({
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
       tmpColor.set(floorColor(f));
-      if (!city.online) tmpColor.multiplyScalar(0.55);
+      if (recentIds.has(nodeId(city.hostId, f.path))) {
+        tmpColor.set('#ffffff');
+      } else if (!city.online) {
+        tmpColor.multiplyScalar(0.55);
+      }
       mesh.setColorAt(i, tmpColor);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [layout.floors, city.online]);
+  }, [layout.floors, city.online, city.hostId, recentIds]);
 
   // Populate empty / unloaded lot pads
   useEffect(() => {

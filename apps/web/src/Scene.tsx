@@ -9,6 +9,7 @@ import type { CameraGoal, CityRenderItem, SelectionTarget } from './navigation.t
 interface SceneProps {
   items: CityRenderItem[];
   cameraGoal: CameraGoal | null;
+  recentIds: Set<string>;
   selected: SelectionTarget | null;
   hovered: SelectionTarget | null;
   onHover: (target: SelectionTarget | null) => void;
@@ -65,6 +66,7 @@ function CameraRig({ goal }: { goal: CameraGoal | null }) {
 export function Scene({
   items,
   cameraGoal,
+  recentIds,
   selected,
   hovered,
   onHover,
@@ -93,6 +95,7 @@ export function Scene({
           city={item.city}
           placement={item.placement}
           layout={item.layout}
+          recentIds={recentIds}
           selected={selected}
           hovered={hovered}
           onHover={onHover}
