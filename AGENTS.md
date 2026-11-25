@@ -5,9 +5,10 @@ net-os renders networked file systems as 3D cities: a host is a city, a director
 ## Layout
 
 - `packages/protocol`: zod schemas and types for every WebSocket message, plus helpers. Change the protocol here first and bump `PROTOCOL_VERSION` on breaking changes.
+- `packages/layout`: pure-function layout engine (`treemap.ts`, `city.ts`, `world.ts`) mapping `FsNode[]` to blocks, houses, and floors, plus `layoutWorld` for multi-city placement.
 - `apps/agent`: read-only file-system scanner (`scan.ts`), host identity (`identity.ts`), WebSocket client to the hub (`agent.ts`) and CLI (`cli.ts`).
 - `apps/hub`: HTTP + WebSocket server (`hub.ts`). Routes: `/agent`, `/client`, `/api/cities`, `/healthz`. Includes the end-to-end test `e2e.test.ts`.
-- Not built yet: `packages/layout` (stage 2) and `apps/web` (stage 3).
+- Not built yet: `apps/web` (stage 3).
 
 ## Conventions
 

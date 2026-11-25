@@ -1,0 +1,12 @@
+{
+  "name": "@net-os/layout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@net-os/protocol": "workspace:*"
+  }
+}

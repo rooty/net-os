@@ -55,6 +55,12 @@ importers:
         specifier: workspace:*
         version: link:../agent
 
+  packages/layout:
+    dependencies:
+      '@net-os/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+
   packages/protocol:
     dependencies:
       zod:
