@@ -1,0 +1,26 @@
+# Agent notes
+
+net-os renders networked file systems as 3D cities: a host is a city, a directory with subdirectories is a block, the files of one directory form a house, and each file is a floor. See `plan.md` for the roadmap.
+
+## Layout
+
+- `packages/protocol`: zod schemas and types for every WebSocket message, plus helpers. Change the protocol here first and bump `PROTOCOL_VERSION` on breaking changes.
+- `apps/agent`: read-only file-system scanner (`scan.ts`), host identity (`identity.ts`), WebSocket client to the hub (`agent.ts`) and CLI (`cli.ts`).
+- `apps/hub`: HTTP + WebSocket server (`hub.ts`). Routes: `/agent`, `/client`, `/api/cities`, `/healthz`. Includes the end-to-end test `e2e.test.ts`.
+- Not built yet: `packages/layout` (stage 2) and `apps/web` (stage 3).
+
+## Conventions
+
+- TypeScript runs directly on Node (>= 22.18, native type stripping); there is no build step. Use `.ts` extensions in relative imports and erasable syntax only (no `enum`, `namespace` or parameter properties).
+- Workspace packages export `./src/index.ts`.
+- Assume the network exists: all data goes agent -> hub -> client, even locally. A node is addressed as `hostId + absolute path`.
+- Agents are read-only, never follow symlinks and refuse paths outside their roots.
+- Keep TypeScript on 6.x until typescript-eslint supports TS 7.
+
+## Commands
+
+- `pnpm install`
+- `pnpm check`: typecheck, lint, format check and tests
+- `pnpm test`: Vitest. The e2e tests bind 127.0.0.1, so they fail with `EPERM` inside a network sandbox.
+- `pnpm dev`: hub on :7777 plus one agent sharing the repo
+- `pnpm hub -- --help` and `pnpm agent -- --help`

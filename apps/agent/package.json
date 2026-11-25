@@ -1,0 +1,16 @@
+{
+  "name": "@net-os/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "net-os-agent": "./src/cli.ts"
+  },
+  "dependencies": {
+    "@net-os/protocol": "workspace:*",
+    "ws": "^8.23.0"
+  }
+}

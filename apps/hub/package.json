@@ -1,0 +1,19 @@
+{
+  "name": "@net-os/hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "net-os-hub": "./src/cli.ts"
+  },
+  "dependencies": {
+    "@net-os/protocol": "workspace:*",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@net-os/agent": "workspace:*"
+  }
+}
