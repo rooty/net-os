@@ -48,3 +48,19 @@ Copy `deploy/net-os-hub.service` or `deploy/net-os-agent.service` to `/etc/syste
 ```bash
 sudo systemctl enable --now net-os-agent
 ```
+
+### Option D: Standalone binary (no Node.js on target host)
+
+Build with Bun from any machine (cross-compilation supported):
+
+```bash
+pnpm build:bin -- --target linux-x64 --app agent
+# Output: dist/bin/net-os-agent-linux-x64
+```
+
+Copy to the target host and run directly:
+
+```bash
+NET_OS_AGENT_TOKEN=change-me-agent-secret \
+  ./net-os-agent-linux-x64 --hub wss://net-os.example.com --name workstation-2 --root /home/user/projects
+```

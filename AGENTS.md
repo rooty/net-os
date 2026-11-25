@@ -25,4 +25,5 @@ net-os renders networked file systems as 3D cities: a host is a city, a director
 - `pnpm check`: typecheck, lint, format check and tests
 - `pnpm test`: Vitest. The e2e tests bind 127.0.0.1, so they fail with `EPERM` inside a network sandbox.
 - `pnpm dev`: hub on :7777, one agent sharing the repo, and web UI on :5173
+- `pnpm build:bin`: compile standalone `net-os-agent` / `net-os-hub` binaries via Bun (`dist/bin/`)
 - `pnpm hub -- --help` and `pnpm agent -- --help`
