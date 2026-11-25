@@ -209,15 +209,25 @@ export type ParseResult<T> = { ok: true; message: T } | { ok: false; error: stri
 /** Parse a raw WebSocket payload against one of the message schemas. */
 export function parseMessage<T>(
   schema: z.ZodType<T>,
-  raw: string | Buffer | ArrayBuffer | Buffer[],
+  raw: string | Uint8Array | ArrayBuffer | Uint8Array[],
 ): ParseResult<T> {
   let data: unknown;
   try {
-    const text = Array.isArray(raw)
-      ? Buffer.concat(raw).toString('utf8')
-      : typeof raw === 'string'
-        ? raw
-        : Buffer.from(raw as ArrayBuffer).toString('utf8');
+    let text: string;
+    if (typeof raw === 'string') {
+      text = raw;
+    } else if (Array.isArray(raw)) {
+      const total = raw.reduce((s, b) => s + b.byteLength, 0);
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const b of raw) {
+        merged.set(b, offset);
+        offset += b.byteLength;
+      }
+      text = new TextDecoder().decode(merged);
+    } else {
+      text = new TextDecoder().decode(raw);
+    }
     data = JSON.parse(text);
   } catch {
     return { ok: false, error: 'invalid JSON' };

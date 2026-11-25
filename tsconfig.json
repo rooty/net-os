@@ -16,5 +16,6 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["packages/*/src", "apps/*/src", "tests", "scripts", "*.ts"]
+  "include": ["packages/*/src", "apps/*/src", "tests", "scripts", "*.ts"],
+  "exclude": ["apps/web"]
 }

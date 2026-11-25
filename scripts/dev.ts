@@ -6,8 +6,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 
 const children: ChildProcess[] = [];
 
-function run(args: string[]) {
-  const child = spawn(process.execPath, args, { stdio: 'inherit' });
+function run(cmd: string, args: string[]) {
+  const child = spawn(cmd, args, { stdio: 'inherit' });
   children.push(child);
   child.on('exit', (code) => {
     if (code !== 0 && code !== null) shutdown(code);
@@ -22,9 +22,9 @@ function shutdown(code = 0) {
 process.on('SIGINT', () => shutdown());
 process.on('SIGTERM', () => shutdown());
 
-run(['apps/hub/src/cli.ts']);
+run(process.execPath, ['apps/hub/src/cli.ts']);
 setTimeout(() => {
-  run([
+  run(process.execPath, [
     'apps/agent/src/cli.ts',
     '--name',
     'dev',
@@ -33,4 +33,5 @@ setTimeout(() => {
     '--state',
     '.net-os/dev-agent.json',
   ]);
+  run('pnpm', ['--filter', '@net-os/web', 'dev']);
 }, 500);

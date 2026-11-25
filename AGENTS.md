@@ -8,7 +8,7 @@ net-os renders networked file systems as 3D cities: a host is a city, a director
 - `packages/layout`: pure-function layout engine (`treemap.ts`, `city.ts`, `world.ts`) mapping `FsNode[]` to blocks, houses, and floors, plus `layoutWorld` for multi-city placement.
 - `apps/agent`: read-only file-system scanner (`scan.ts`), host identity (`identity.ts`), WebSocket client to the hub (`agent.ts`) and CLI (`cli.ts`).
 - `apps/hub`: HTTP + WebSocket server (`hub.ts`). Routes: `/agent`, `/client`, `/api/cities`, `/healthz`. Includes the end-to-end test `e2e.test.ts`.
-- Not built yet: `apps/web` (stage 3).
+- `apps/web`: Vite + React Three Fiber 3D client (`Scene.tsx`, `CityMesh.tsx`, `useHub.ts`, `App.tsx`). Connects to hub `/client` (proxied in dev).
 
 ## Conventions
 
@@ -23,5 +23,5 @@ net-os renders networked file systems as 3D cities: a host is a city, a director
 - `pnpm install`
 - `pnpm check`: typecheck, lint, format check and tests
 - `pnpm test`: Vitest. The e2e tests bind 127.0.0.1, so they fail with `EPERM` inside a network sandbox.
-- `pnpm dev`: hub on :7777 plus one agent sharing the repo
+- `pnpm dev`: hub on :7777, one agent sharing the repo, and web UI on :5173
 - `pnpm hub -- --help` and `pnpm agent -- --help`
