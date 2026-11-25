@@ -2,14 +2,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import type { Block, CityLayout, CityPlacement, Floor, House } from '@net-os/layout';
+import type { CityLayout, CityPlacement } from '@net-os/layout';
 import type { City } from '@net-os/protocol';
 import { blockColor, floorColor } from './colors.ts';
-
-export type SelectionTarget =
-  | { kind: 'floor'; hostId: string; cityName: string; floor: Floor }
-  | { kind: 'house'; hostId: string; cityName: string; house: House }
-  | { kind: 'block'; hostId: string; cityName: string; block: Block };
+import type { SelectionTarget } from './navigation.ts';
 
 interface CityMeshProps {
   city: City;
@@ -19,6 +15,7 @@ interface CityMeshProps {
   hovered: SelectionTarget | null;
   onHover: (target: SelectionTarget | null) => void;
   onSelect: (target: SelectionTarget) => void;
+  onEnter: (target: SelectionTarget) => void;
   onFocusCity: (placement: CityPlacement) => void;
 }
 
@@ -35,6 +32,7 @@ export function CityMesh({
   hovered,
   onHover,
   onSelect,
+  onEnter,
   onFocusCity,
 }: CityMeshProps) {
   const blocksRef = useRef<THREE.InstancedMesh>(null);
@@ -143,7 +141,10 @@ export function CityMesh({
     };
   }, [selected, hovered, city.hostId]);
 
-  const handleFloorPointer = (e: ThreeEvent<PointerEvent | MouseEvent>, click: boolean) => {
+  const handleFloorPointer = (
+    e: ThreeEvent<PointerEvent | MouseEvent>,
+    mode: 'hover' | 'select' | 'enter',
+  ) => {
     e.stopPropagation();
     if (e.instanceId === undefined) return;
     const floor = layout.floors[e.instanceId];
@@ -154,11 +155,15 @@ export function CityMesh({
       cityName: city.name,
       floor,
     };
-    if (click) onSelect(target);
+    if (mode === 'enter') onEnter(target);
+    else if (mode === 'select') onSelect(target);
     else onHover(target);
   };
 
-  const handleSitePointer = (e: ThreeEvent<PointerEvent | MouseEvent>, click: boolean) => {
+  const handleSitePointer = (
+    e: ThreeEvent<PointerEvent | MouseEvent>,
+    mode: 'hover' | 'select' | 'enter',
+  ) => {
     e.stopPropagation();
     if (e.instanceId === undefined) return;
     const house = sites[e.instanceId];
@@ -169,11 +174,15 @@ export function CityMesh({
       cityName: city.name,
       house,
     };
-    if (click) onSelect(target);
+    if (mode === 'enter') onEnter(target);
+    else if (mode === 'select') onSelect(target);
     else onHover(target);
   };
 
-  const handleBlockPointer = (e: ThreeEvent<PointerEvent | MouseEvent>, click: boolean) => {
+  const handleBlockPointer = (
+    e: ThreeEvent<PointerEvent | MouseEvent>,
+    mode: 'hover' | 'select' | 'enter',
+  ) => {
     e.stopPropagation();
     if (e.instanceId === undefined) return;
     const block = layout.blocks[e.instanceId];
@@ -184,7 +193,8 @@ export function CityMesh({
       cityName: city.name,
       block,
     };
-    if (click) onSelect(target);
+    if (mode === 'enter') onEnter(target);
+    else if (mode === 'select') onSelect(target);
     else onHover(target);
   };
 
@@ -227,9 +237,10 @@ export function CityMesh({
         <instancedMesh
           ref={blocksRef}
           args={[undefined, undefined, layout.blocks.length]}
-          onPointerMove={(e) => handleBlockPointer(e, false)}
+          onPointerMove={(e) => handleBlockPointer(e, 'hover')}
           onPointerOut={() => onHover(null)}
-          onClick={(e) => handleBlockPointer(e, true)}
+          onClick={(e) => handleBlockPointer(e, 'select')}
+          onDoubleClick={(e) => handleBlockPointer(e, 'enter')}
         >
           <boxGeometry args={[1, 1, 1]} />
           <meshStandardMaterial roughness={0.85} metalness={0.08} />
@@ -243,9 +254,10 @@ export function CityMesh({
           args={[undefined, undefined, layout.floors.length]}
           castShadow
           receiveShadow
-          onPointerMove={(e) => handleFloorPointer(e, false)}
+          onPointerMove={(e) => handleFloorPointer(e, 'hover')}
           onPointerOut={() => onHover(null)}
-          onClick={(e) => handleFloorPointer(e, true)}
+          onClick={(e) => handleFloorPointer(e, 'select')}
+          onDoubleClick={(e) => handleFloorPointer(e, 'enter')}
         >
           <boxGeometry args={[1, 1, 1]} />
           <meshStandardMaterial roughness={0.45} metalness={0.15} />
@@ -257,9 +269,10 @@ export function CityMesh({
         <instancedMesh
           ref={sitesRef}
           args={[undefined, undefined, sites.length]}
-          onPointerMove={(e) => handleSitePointer(e, false)}
+          onPointerMove={(e) => handleSitePointer(e, 'hover')}
           onPointerOut={() => onHover(null)}
-          onClick={(e) => handleSitePointer(e, true)}
+          onClick={(e) => handleSitePointer(e, 'select')}
+          onDoubleClick={(e) => handleSitePointer(e, 'enter')}
         >
           <boxGeometry args={[1, 1, 1]} />
           <meshStandardMaterial roughness={0.7} metalness={0.1} />

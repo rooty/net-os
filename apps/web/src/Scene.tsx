@@ -2,21 +2,9 @@ import { useEffect, useRef, type ComponentRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import type { CityLayout, CityPlacement } from '@net-os/layout';
-import type { City } from '@net-os/protocol';
-import { CityMesh, type SelectionTarget } from './CityMesh.tsx';
-
-export interface CameraGoal {
-  position: [number, number, number];
-  target: [number, number, number];
-  id: number;
-}
-
-export interface CityRenderItem {
-  city: City;
-  layout: CityLayout;
-  placement: CityPlacement;
-}
+import type { CityPlacement } from '@net-os/layout';
+import { CityMesh } from './CityMesh.tsx';
+import type { CameraGoal, CityRenderItem, SelectionTarget } from './navigation.ts';
 
 interface SceneProps {
   items: CityRenderItem[];
@@ -25,6 +13,7 @@ interface SceneProps {
   hovered: SelectionTarget | null;
   onHover: (target: SelectionTarget | null) => void;
   onSelect: (target: SelectionTarget | null) => void;
+  onEnter: (target: SelectionTarget) => void;
   onFocusCity: (placement: CityPlacement) => void;
 }
 
@@ -80,6 +69,7 @@ export function Scene({
   hovered,
   onHover,
   onSelect,
+  onEnter,
   onFocusCity,
 }: SceneProps) {
   return (
@@ -107,6 +97,7 @@ export function Scene({
           hovered={hovered}
           onHover={onHover}
           onSelect={onSelect}
+          onEnter={onEnter}
           onFocusCity={onFocusCity}
         />
       ))}

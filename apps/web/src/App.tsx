@@ -1,45 +1,20 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layoutCity, layoutWorld, type CityPlacement } from '@net-os/layout';
 import { FLOOR_CATEGORIES, formatBytes, formatTime } from './colors.ts';
-import { Scene, type CameraGoal, type CityRenderItem } from './Scene.tsx';
-import type { SelectionTarget } from './CityMesh.tsx';
+import {
+  buildBreadcrumbs,
+  cityCameraGoal,
+  findTargetInLayout,
+  searchNodes,
+  targetCameraGoal,
+  worldCameraGoal,
+  type CameraGoal,
+  type CityRenderItem,
+  type SearchHit,
+  type SelectionTarget,
+} from './navigation.ts';
+import { Scene } from './Scene.tsx';
 import { defaultHubWsUrl, useHub } from './useHub.ts';
-
-function cityCameraGoal(placement: CityPlacement, id: number): CameraGoal {
-  const half = placement.size / 2;
-  const cx = placement.x + half;
-  const cz = placement.z + half;
-  const dist = Math.max(24, placement.size * 1.15);
-  return {
-    id,
-    target: [cx, 0, cz],
-    position: [cx + dist * 0.7, dist * 0.75, cz + dist * 0.85],
-  };
-}
-
-function worldCameraGoal(items: CityRenderItem[], id: number): CameraGoal {
-  if (items.length === 0) {
-    return { id, position: [45, 55, 65], target: [0, 0, 0] };
-  }
-  let minX = Number.POSITIVE_INFINITY;
-  let minZ = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let maxZ = Number.NEGATIVE_INFINITY;
-  for (const { placement } of items) {
-    minX = Math.min(minX, placement.x);
-    minZ = Math.min(minZ, placement.z);
-    maxX = Math.max(maxX, placement.x + placement.size);
-    maxZ = Math.max(maxZ, placement.z + placement.size);
-  }
-  const cx = (minX + maxX) / 2;
-  const cz = (minZ + maxZ) / 2;
-  const span = Math.max(30, maxX - minX, maxZ - minZ);
-  return {
-    id,
-    target: [cx, 0, cz],
-    position: [cx + span * 0.55, span * 0.75, cz + span * 0.85],
-  };
-}
 
 export function App() {
   const [wsUrl] = useState(defaultHubWsUrl);
@@ -47,6 +22,12 @@ export function App() {
   const [selected, setSelected] = useState<SelectionTarget | null>(null);
   const [hovered, setHovered] = useState<SelectionTarget | null>(null);
   const [cameraGoal, setCameraGoal] = useState<CameraGoal | null>(null);
+  const [focusedCityId, setFocusedCityId] = useState<string | null>(null);
+
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeHitIdx, setActiveHitIdx] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const items = useMemo<CityRenderItem[]>(() => {
     const laidOut = cities.map((city) => {
@@ -62,27 +43,131 @@ export function App() {
     return laidOut.map((item, i) => ({ ...item, placement: placements[i]! }));
   }, [cities, nodesByHost]);
 
+  const placementByHost = useMemo(
+    () => new Map(items.map((item) => [item.city.hostId, item])),
+    [items],
+  );
+
+  const flyToTarget = useCallback(
+    (target: SelectionTarget) => {
+      const item = placementByHost.get(target.hostId);
+      if (!item) return;
+      setFocusedCityId(target.hostId);
+      setSelected(target);
+      setCameraGoal((prev) => targetCameraGoal(item.placement, target, (prev?.id ?? 0) + 1));
+    },
+    [placementByHost],
+  );
+
   const focusCity = useCallback((placement: CityPlacement) => {
+    setFocusedCityId(placement.id);
+    setSelected(null);
     setCameraGoal((prev) => cityCameraGoal(placement, (prev?.id ?? 0) + 1));
   }, []);
 
   const focusWorld = useCallback(() => {
+    setFocusedCityId(null);
+    setSelected(null);
     setCameraGoal((prev) => worldCameraGoal(items, (prev?.id ?? 0) + 1));
   }, [items]);
 
+  const handleEnter = useCallback(
+    (target: SelectionTarget) => {
+      flyToTarget(target);
+      if (target.kind === 'block') {
+        expand(target.hostId, target.block.path, 2);
+      } else if (target.kind === 'house' && target.house.kind === 'unloaded') {
+        expand(target.hostId, target.house.path, 2);
+      }
+    },
+    [flyToTarget, expand],
+  );
+
+  const searchHits = useMemo(
+    () => searchNodes(items, nodesByHost, query, 20),
+    [items, nodesByHost, query],
+  );
+
+  const pickSearchHit = useCallback(
+    (hit: SearchHit) => {
+      setSearchOpen(false);
+      setQuery('');
+      if (hit.target) {
+        flyToTarget(hit.target);
+      } else {
+        focusCity(hit.placement);
+      }
+    },
+    [flyToTarget, focusCity],
+  );
+
+  // Global keyboard shortcuts: `/` or `Cmd/Ctrl+K` focuses search, `Escape` closes
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const isCmdK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k';
+      const isSlash =
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA';
+      if (isCmdK || isSlash) {
+        e.preventDefault();
+        setSearchOpen(true);
+        searchInputRef.current?.focus();
+      } else if (e.key === 'Escape') {
+        setSearchOpen(false);
+        searchInputRef.current?.blur();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const active = selected ?? hovered;
+  const activePath = active
+    ? active.kind === 'floor'
+      ? active.floor.path
+      : active.kind === 'house'
+        ? active.house.path
+        : active.block.path
+    : null;
+
   const activeNode = useMemo(() => {
-    if (!active) return undefined;
-    const hostMap = nodesByHost.get(active.hostId);
-    if (!hostMap) return undefined;
+    if (!active || !activePath) return undefined;
+    return nodesByHost.get(active.hostId)?.get(activePath);
+  }, [active, activePath, nodesByHost]);
+
+  const breadcrumbCity = useMemo(() => {
+    const id = selected?.hostId ?? focusedCityId;
+    return id ? placementByHost.get(id) : undefined;
+  }, [selected, focusedCityId, placementByHost]);
+
+  const breadcrumbs = useMemo(() => {
+    if (!breadcrumbCity) return [];
     const path =
-      active.kind === 'floor'
-        ? active.floor.path
-        : active.kind === 'house'
-          ? active.house.path
-          : active.block.path;
-    return hostMap.get(path);
-  }, [active, nodesByHost]);
+      selected?.hostId === breadcrumbCity.city.hostId
+        ? selected.kind === 'floor'
+          ? selected.floor.path
+          : selected.kind === 'house'
+            ? selected.house.path
+            : selected.block.path
+        : null;
+    return path ? buildBreadcrumbs(breadcrumbCity.city.roots, path) : [];
+  }, [breadcrumbCity, selected]);
+
+  const jumpToCrumb = useCallback(
+    (path: string) => {
+      if (!breadcrumbCity) return;
+      const target = findTargetInLayout(
+        breadcrumbCity.city.hostId,
+        breadcrumbCity.city.name,
+        breadcrumbCity.layout,
+        path,
+      );
+      if (target) flyToTarget(target);
+      else focusCity(breadcrumbCity.placement);
+    },
+    [breadcrumbCity, flyToTarget, focusCity],
+  );
 
   const totalNodes = useMemo(() => cities.reduce((sum, c) => sum + c.nodeCount, 0), [cities]);
 
@@ -96,16 +181,66 @@ export function App() {
           hovered={hovered}
           onHover={setHovered}
           onSelect={setSelected}
+          onEnter={handleEnter}
           onFocusCity={focusCity}
         />
       </div>
 
-      {/* Top status bar */}
+      {/* Top status bar + search */}
       <header className="hud-top">
         <div className="brand">
           <span className="brand-title">net-os</span>
           <span className={`status-pill ${status}`}>{status}</span>
         </div>
+
+        <div className="search-wrap">
+          <input
+            ref={searchInputRef}
+            type="text"
+            className="search-input"
+            placeholder="Search files & dirs… ( / or ⌘K )"
+            value={query}
+            onFocus={() => setSearchOpen(true)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSearchOpen(true);
+              setActiveHitIdx(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setActiveHitIdx((i) => Math.min(searchHits.length - 1, i + 1));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActiveHitIdx((i) => Math.max(0, i - 1));
+              } else if (e.key === 'Enter' && searchHits[activeHitIdx]) {
+                e.preventDefault();
+                pickSearchHit(searchHits[activeHitIdx]!);
+              }
+            }}
+          />
+          {searchOpen && query.trim() && (
+            <div className="search-results">
+              {searchHits.length === 0 ? (
+                <div className="search-empty">No matching nodes</div>
+              ) : (
+                searchHits.map((hit, i) => (
+                  <button
+                    key={`${hit.hostId}:${hit.node.path}`}
+                    type="button"
+                    className={`search-hit ${i === activeHitIdx ? 'active' : ''}`}
+                    onClick={() => pickSearchHit(hit)}
+                  >
+                    <span className="hit-name">{hit.node.name}</span>
+                    <span className="hit-city">{hit.cityName}</span>
+                    <span className="hit-path mono">{hit.node.path}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="hud-stats">
           <span>{cities.length} cities</span>
           <span>{totalNodes.toLocaleString()} nodes</span>
@@ -119,6 +254,31 @@ export function App() {
           )}
         </div>
       </header>
+
+      {/* Breadcrumbs bar */}
+      {breadcrumbCity && (
+        <nav className="hud-breadcrumbs" aria-label="Breadcrumb">
+          <button type="button" className="crumb" onClick={focusWorld}>
+            World
+          </button>
+          <span className="crumb-sep">/</span>
+          <button
+            type="button"
+            className="crumb"
+            onClick={() => focusCity(breadcrumbCity.placement)}
+          >
+            {breadcrumbCity.city.name}
+          </button>
+          {breadcrumbs.map((c) => (
+            <span key={c.path} className="crumb-group">
+              <span className="crumb-sep">/</span>
+              <button type="button" className="crumb" onClick={() => jumpToCrumb(c.path)}>
+                {c.label}
+              </button>
+            </span>
+          ))}
+        </nav>
+      )}
 
       {error && <div className="error-banner">{error}</div>}
 
@@ -135,7 +295,11 @@ export function App() {
           <ul className="city-list">
             {items.map(({ city, placement }) => (
               <li key={city.hostId}>
-                <button type="button" className="city-item" onClick={() => focusCity(placement)}>
+                <button
+                  type="button"
+                  className={`city-item ${focusedCityId === city.hostId ? 'active' : ''}`}
+                  onClick={() => focusCity(placement)}
+                >
                   <div className="city-item-head">
                     <span className={`dot ${city.online ? 'online' : 'offline'}`} />
                     <span className="city-name">{city.name}</span>
@@ -164,11 +328,16 @@ export function App() {
         <aside className="hud-inspector">
           <div className="inspector-head">
             <span className="panel-title">{active.kind}</span>
-            {selected && (
-              <button type="button" className="btn-close" onClick={() => setSelected(null)}>
-                ×
+            <div className="inspector-actions">
+              <button type="button" className="btn" onClick={() => flyToTarget(active)}>
+                Focus
               </button>
-            )}
+              {selected && (
+                <button type="button" className="btn-close" onClick={() => setSelected(null)}>
+                  ×
+                </button>
+              )}
+            </div>
           </div>
           <div className="inspector-city">{active.cityName}</div>
 

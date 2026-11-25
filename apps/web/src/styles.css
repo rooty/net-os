@@ -183,9 +183,141 @@ body,
   cursor: pointer;
 }
 
+.city-item.active,
 .city-item:hover {
   border-color: #38bdf8;
   background: rgba(30, 41, 59, 0.95);
+}
+
+.search-wrap {
+  position: relative;
+  width: 340px;
+  max-width: 36vw;
+  pointer-events: auto;
+}
+
+.search-input {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  padding: 7px 12px;
+  color: #f8fafc;
+  font-size: 12px;
+  outline: none;
+}
+
+.search-input:focus {
+  border-color: #38bdf8;
+}
+
+.search-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  padding: 4px;
+  z-index: 30;
+}
+
+.search-empty {
+  padding: 10px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.search-hit {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.search-hit.active,
+.search-hit:hover {
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.hit-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hit-city {
+  font-size: 11px;
+  color: #38bdf8;
+}
+
+.hit-path {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-breadcrumbs {
+  position: absolute;
+  top: 58px;
+  left: 264px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 8px;
+  padding: 5px 10px;
+  z-index: 10;
+  max-width: calc(100% - 568px);
+}
+
+.crumb-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.crumb {
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.crumb:hover {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.crumb-sep {
+  color: #64748b;
+}
+
+.inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .city-item-head {
