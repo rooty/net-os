@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { CityLayout, CityPlacement } from '@net-os/layout';
@@ -7,10 +7,13 @@ import { nodeId, type City } from '@net-os/protocol';
 import { blockColor, floorColor } from './colors.ts';
 import type { SelectionTarget } from './navigation.ts';
 
+export type VisualTheme = 'night' | 'blueprint';
+
 interface CityMeshProps {
   city: City;
   placement: CityPlacement;
   layout: CityLayout;
+  theme: VisualTheme;
   recentIds: Set<string>;
   selected: SelectionTarget | null;
   hovered: SelectionTarget | null;
@@ -29,6 +32,7 @@ export function CityMesh({
   city,
   placement,
   layout,
+  theme,
   recentIds,
   selected,
   hovered,
@@ -39,12 +43,35 @@ export function CityMesh({
 }: CityMeshProps) {
   const blocksRef = useRef<THREE.InstancedMesh>(null);
   const floorsRef = useRef<THREE.InstancedMesh>(null);
+  const hullsRef = useRef<THREE.InstancedMesh>(null);
   const sitesRef = useRef<THREE.InstancedMesh>(null);
+  const detailGroupRef = useRef<THREE.Group>(null);
+  const lodGroupRef = useRef<THREE.Group>(null);
+
+  const builtHouses = useMemo(
+    () => layout.houses.filter((h) => h.kind === 'house' && h.height > 0),
+    [layout.houses],
+  );
 
   const sites = useMemo(
     () => layout.houses.filter((h) => h.kind === 'empty' || h.kind === 'unloaded'),
     [layout.houses],
   );
+
+  // Swap between individual floors (near) and aggregated house hulls (far) without React re-renders
+  const citySize = Math.max(layout.size, 10);
+  const lodDistance = Math.max(140, citySize * 2.4);
+  const cityCenter = useMemo(
+    () => new THREE.Vector3(placement.x + citySize / 2, 0, placement.z + citySize / 2),
+    [placement.x, placement.z, citySize],
+  );
+
+  useFrame(({ camera }) => {
+    const dist = camera.position.distanceTo(cityCenter);
+    const far = dist > lodDistance && layout.floors.length > 200;
+    if (detailGroupRef.current) detailGroupRef.current.visible = !far;
+    if (lodGroupRef.current) lodGroupRef.current.visible = far;
+  });
 
   // Populate block instances
   useEffect(() => {
@@ -78,13 +105,37 @@ export function CityMesh({
         tmpColor.set('#ffffff');
       } else if (!city.online) {
         tmpColor.multiplyScalar(0.55);
+      } else if (theme === 'night') {
+        tmpColor.offsetHSL(0, 0.05, 0.06);
       }
       mesh.setColorAt(i, tmpColor);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [layout.floors, city.online, city.hostId, recentIds]);
+  }, [layout.floors, city.online, city.hostId, recentIds, theme]);
+
+  // Populate LOD house hulls
+  useEffect(() => {
+    const mesh = hullsRef.current;
+    if (!mesh) return;
+    const firstFloorByHouse = new Map<string, string>();
+    for (const f of layout.floors) {
+      if (!firstFloorByHouse.has(f.house)) firstFloorByHouse.set(f.house, floorColor(f));
+    }
+    builtHouses.forEach((h, i) => {
+      dummy.position.set(h.rect.x + h.rect.w / 2, h.y + h.height / 2, h.rect.z + h.rect.d / 2);
+      dummy.scale.set(h.rect.w, h.height, h.rect.d);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      tmpColor.set(firstFloorByHouse.get(h.path) ?? '#64748b');
+      if (!city.online) tmpColor.multiplyScalar(0.55);
+      mesh.setColorAt(i, tmpColor);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [builtHouses, layout.floors, city.online]);
 
   // Populate empty / unloaded lot pads
   useEffect(() => {
@@ -204,8 +255,6 @@ export function CityMesh({
     else onHover(target);
   };
 
-  const citySize = Math.max(layout.size, 10);
-
   return (
     <group position={[placement.x, 0, placement.z]}>
       {/* City base slab */}
@@ -253,22 +302,37 @@ export function CityMesh({
         </instancedMesh>
       )}
 
-      {/* File floors */}
-      {layout.floors.length > 0 && (
-        <instancedMesh
-          ref={floorsRef}
-          args={[undefined, undefined, layout.floors.length]}
-          castShadow
-          receiveShadow
-          onPointerMove={(e) => handleFloorPointer(e, 'hover')}
-          onPointerOut={() => onHover(null)}
-          onClick={(e) => handleFloorPointer(e, 'select')}
-          onDoubleClick={(e) => handleFloorPointer(e, 'enter')}
-        >
-          <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial roughness={0.45} metalness={0.15} />
-        </instancedMesh>
-      )}
+      {/* File floors (near LOD) */}
+      <group ref={detailGroupRef}>
+        {layout.floors.length > 0 && (
+          <instancedMesh
+            ref={floorsRef}
+            args={[undefined, undefined, layout.floors.length]}
+            castShadow
+            receiveShadow
+            onPointerMove={(e) => handleFloorPointer(e, 'hover')}
+            onPointerOut={() => onHover(null)}
+            onClick={(e) => handleFloorPointer(e, 'select')}
+            onDoubleClick={(e) => handleFloorPointer(e, 'enter')}
+          >
+            <boxGeometry args={[1, 1, 1]} />
+            <meshStandardMaterial
+              roughness={theme === 'night' ? 0.35 : 0.6}
+              metalness={theme === 'night' ? 0.25 : 0.08}
+            />
+          </instancedMesh>
+        )}
+      </group>
+
+      {/* House hulls (far LOD) */}
+      <group ref={lodGroupRef} visible={false}>
+        {builtHouses.length > 0 && (
+          <instancedMesh ref={hullsRef} args={[undefined, undefined, builtHouses.length]}>
+            <boxGeometry args={[1, 1, 1]} />
+            <meshStandardMaterial roughness={0.6} metalness={0.1} />
+          </instancedMesh>
+        )}
+      </group>
 
       {/* Empty & unloaded lots */}
       {sites.length > 0 && (

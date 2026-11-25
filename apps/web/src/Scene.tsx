@@ -3,12 +3,13 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { CityPlacement } from '@net-os/layout';
-import { CityMesh } from './CityMesh.tsx';
+import { CityMesh, type VisualTheme } from './CityMesh.tsx';
 import type { CameraGoal, CityRenderItem, SelectionTarget } from './navigation.ts';
 
 interface SceneProps {
   items: CityRenderItem[];
   cameraGoal: CameraGoal | null;
+  theme: VisualTheme;
   recentIds: Set<string>;
   selected: SelectionTarget | null;
   hovered: SelectionTarget | null;
@@ -66,6 +67,7 @@ function CameraRig({ goal }: { goal: CameraGoal | null }) {
 export function Scene({
   items,
   cameraGoal,
+  theme,
   recentIds,
   selected,
   hovered,
@@ -74,20 +76,32 @@ export function Scene({
   onEnter,
   onFocusCity,
 }: SceneProps) {
+  const bg = theme === 'night' ? '#050811' : '#0b1528';
+  const gridMain = theme === 'night' ? '#1e293b' : '#1d4ed8';
+  const gridSub = theme === 'night' ? '#0f172a' : '#172554';
+
   return (
     <Canvas
       shadows
       camera={{ position: [45, 55, 65], fov: 48, near: 0.5, far: 4000 }}
       onPointerMissed={() => onSelect(null)}
     >
-      <color attach="background" args={['#070b14']} />
-      <fog attach="fog" args={['#070b14', 250, 1400]} />
+      <color attach="background" args={[bg]} />
+      <fog attach="fog" args={[bg, 250, 1400]} />
 
-      <ambientLight intensity={0.65} />
-      <directionalLight position={[120, 180, 90]} intensity={1.3} castShadow />
-      <directionalLight position={[-80, 60, -100]} intensity={0.35} color="#7dd3fc" />
+      <ambientLight intensity={theme === 'night' ? 0.55 : 0.85} />
+      <directionalLight
+        position={[120, 180, 90]}
+        intensity={theme === 'night' ? 1.2 : 1.4}
+        castShadow
+      />
+      <directionalLight
+        position={[-80, 60, -100]}
+        intensity={theme === 'night' ? 0.45 : 0.35}
+        color="#7dd3fc"
+      />
 
-      <gridHelper args={[2000, 100, '#1e293b', '#0f172a']} position={[0, -0.46, 0]} />
+      <gridHelper args={[2000, 100, gridMain, gridSub]} position={[0, -0.46, 0]} />
 
       {items.map((item) => (
         <CityMesh
@@ -95,6 +109,7 @@ export function Scene({
           city={item.city}
           placement={item.placement}
           layout={item.layout}
+          theme={theme}
           recentIds={recentIds}
           selected={selected}
           hovered={hovered}

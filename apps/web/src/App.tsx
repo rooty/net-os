@@ -14,6 +14,7 @@ import {
   type SelectionTarget,
 } from './navigation.ts';
 import { Scene } from './Scene.tsx';
+import type { VisualTheme } from './CityMesh.tsx';
 import { defaultClientToken, defaultHubWsUrl, useHub } from './useHub.ts';
 
 export function App() {
@@ -30,6 +31,7 @@ export function App() {
   const [hovered, setHovered] = useState<SelectionTarget | null>(null);
   const [cameraGoal, setCameraGoal] = useState<CameraGoal | null>(null);
   const [focusedCityId, setFocusedCityId] = useState<string | null>(null);
+  const [theme, setTheme] = useState<VisualTheme>('night');
 
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -184,6 +186,7 @@ export function App() {
         <Scene
           items={items}
           cameraGoal={cameraGoal}
+          theme={theme}
           recentIds={recentIds}
           selected={selected}
           hovered={hovered}
@@ -254,6 +257,13 @@ export function App() {
           <span>{totalNodes.toLocaleString()} nodes</span>
           <button type="button" className="btn" onClick={focusWorld}>
             World View
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setTheme((t) => (t === 'night' ? 'blueprint' : 'night'))}
+          >
+            {theme === 'night' ? 'Night' : 'Blueprint'}
           </button>
           <button
             type="button"
@@ -365,7 +375,7 @@ export function App() {
           </div>
         ) : (
           <ul className="city-list">
-            {items.map(({ city, placement }) => (
+            {items.map(({ city, layout, placement }) => (
               <li key={city.hostId}>
                 <button
                   type="button"
@@ -378,6 +388,10 @@ export function App() {
                     <span className="city-nodes">{city.nodeCount}</span>
                   </div>
                   <div className="city-roots">{city.roots.join(', ')}</div>
+                  <div className="city-counts">
+                    {layout.blocks.length} blocks · {layout.houses.length} houses ·{' '}
+                    {layout.floors.length} floors
+                  </div>
                 </button>
               </li>
             ))}
@@ -484,6 +498,19 @@ export function App() {
             </button>
           )}
         </aside>
+      )}
+
+      {hovered && (
+        <div className="hover-bar mono">
+          <span className="hover-city">{hovered.cityName}</span>
+          <span>
+            {hovered.kind === 'floor'
+              ? `${hovered.floor.path} (${formatBytes(hovered.floor.size)})`
+              : hovered.kind === 'house'
+                ? hovered.house.path
+                : hovered.block.path}
+          </span>
+        </div>
       )}
     </div>
   );
