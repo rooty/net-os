@@ -64,3 +64,11 @@ Copy to the target host and run directly:
 NET_OS_AGENT_TOKEN=change-me-agent-secret \
   ./net-os-agent-linux-x64 --hub wss://net-os.example.com --name workstation-2 --root /home/user/projects
 ```
+
+To run the hub binary with the web UI, also build and copy `apps/web/dist`:
+
+```bash
+pnpm --filter @net-os/web build
+pnpm build:bin -- --target linux-x64 --app hub
+./net-os-hub-linux-x64 --host 127.0.0.1 --port 7777 --static ./dist
+```
