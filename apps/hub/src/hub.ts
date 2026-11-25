@@ -1,6 +1,8 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { extname, join, relative, resolve, isAbsolute } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
@@ -35,6 +37,8 @@ export interface HubOptions {
   expandTimeoutMs?: number;
   /** How long a fresh connection may stay silent before sending hello (ms). */
   helloTimeoutMs?: number;
+  /** Optional directory of built web assets (`apps/web/dist`) to serve over HTTP. */
+  staticDir?: string;
   log?: (msg: string) => void;
 }
 
@@ -68,6 +72,16 @@ const NODE_CHUNK = 5000;
 const CLOSE_AUTH = 4001;
 const CLOSE_REPLACED = 4002;
 const CLOSE_PROTOCOL = 4003;
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
 
 function tokenMatches(expected: string | undefined, given: string | undefined): boolean {
   if (expected === undefined) return true;
@@ -338,6 +352,8 @@ export async function startHub(options: HubOptions = {}): Promise<HubHandle> {
 
   // ------------------------------------------------------------------ http
 
+  const staticRoot = options.staticDir ? resolve(options.staticDir) : null;
+
   function onHttp(req: IncomingMessage, res: ServerResponse) {
     const { pathname } = new URL(req.url ?? '/', 'http://localhost');
     if (pathname === '/healthz') {
@@ -352,6 +368,40 @@ export async function startHub(options: HubOptions = {}): Promise<HubHandle> {
         return;
       }
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(cityList()));
+      return;
+    }
+    if (staticRoot && (req.method === 'GET' || req.method === 'HEAD')) {
+      const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+      const candidate = resolve(staticRoot, relPath);
+      const rel = relative(staticRoot, candidate);
+      if (rel.startsWith('..') || isAbsolute(rel)) {
+        res.writeHead(403).end();
+        return;
+      }
+      void (async () => {
+        let target = candidate;
+        try {
+          const st = await stat(target);
+          if (st.isDirectory()) target = join(target, 'index.html');
+          const body = await readFile(target);
+          const mime = MIME_TYPES[extname(target)] ?? 'application/octet-stream';
+          res
+            .writeHead(200, { 'content-type': mime })
+            .end(req.method === 'HEAD' ? undefined : body);
+        } catch {
+          // SPA fallback to index.html for unknown routes without an extension
+          if (!extname(relPath)) {
+            try {
+              const index = await readFile(join(staticRoot, 'index.html'));
+              res.writeHead(200, { 'content-type': MIME_TYPES['.html'] }).end(index);
+              return;
+            } catch {
+              // fall through to 404
+            }
+          }
+          res.writeHead(404).end();
+        }
+      })();
       return;
     }
     res.writeHead(404).end();

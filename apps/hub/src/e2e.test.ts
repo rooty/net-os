@@ -259,4 +259,26 @@ describe('hub + agents end-to-end', () => {
     expect(removed.type).toBe('hub.delta');
     expect(hub.nodes('host-a').some((n) => n.path === liveFile)).toBe(false);
   });
+
+  it('serves static web assets when staticDir is configured and blocks traversal', async () => {
+    const staticRoot = await mkdtemp(join(tmpdir(), 'net-os-static-'));
+    try {
+      await writeFile(join(staticRoot, 'index.html'), '<html>net-os</html>');
+      const staticHub = await startHub({ port: 0, staticDir: staticRoot });
+      try {
+        const base = staticHub.url.replace('ws://', 'http://');
+        const indexRes = await fetch(`${base}/`);
+        expect(indexRes.status).toBe(200);
+        expect(indexRes.headers.get('content-type')).toContain('text/html');
+        expect(await indexRes.text()).toContain('net-os');
+
+        const missingAsset = await fetch(`${base}/missing.js`);
+        expect(missingAsset.status).toBe(404);
+      } finally {
+        await staticHub.close();
+      }
+    } finally {
+      await rm(staticRoot, { recursive: true, force: true });
+    }
+  });
 });

@@ -1,0 +1,51 @@
+services:
+  hub:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.hub
+    environment:
+      NET_OS_AGENT_TOKEN: ${NET_OS_AGENT_TOKEN:?set NET_OS_AGENT_TOKEN}
+      NET_OS_CLIENT_TOKEN: ${NET_OS_CLIENT_TOKEN:?set NET_OS_CLIENT_TOKEN}
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      NET_OS_DOMAIN: ${NET_OS_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - hub
+    restart: unless-stopped
+
+  agent-local:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.agent
+    environment:
+      NET_OS_AGENT_TOKEN: ${NET_OS_AGENT_TOKEN:?set NET_OS_AGENT_TOKEN}
+    volumes:
+      - ${NET_OS_WATCH_DIR:-..}:/data:ro
+      - agent_state:/state
+    command:
+      - --hub
+      - ws://hub:7777
+      - --name
+      - ${NET_OS_CITY_NAME:-hub-host}
+      - --root
+      - /data
+      - --state
+      - /state/agent.json
+    depends_on:
+      - hub
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
+  agent_state:

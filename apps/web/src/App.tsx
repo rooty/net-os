@@ -14,11 +14,18 @@ import {
   type SelectionTarget,
 } from './navigation.ts';
 import { Scene } from './Scene.tsx';
-import { defaultHubWsUrl, useHub } from './useHub.ts';
+import { defaultClientToken, defaultHubWsUrl, useHub } from './useHub.ts';
 
 export function App() {
-  const [wsUrl] = useState(defaultHubWsUrl);
-  const { status, error, cities, nodesByHost, recentIds, expand, reconnect } = useHub(wsUrl);
+  const [wsUrl, setWsUrl] = useState(defaultHubWsUrl);
+  const [token, setToken] = useState(defaultClientToken);
+  const [connOpen, setConnOpen] = useState(false);
+  const [draftUrl, setDraftUrl] = useState(wsUrl);
+  const [draftToken, setDraftToken] = useState(token);
+  const { status, error, cities, nodesByHost, recentIds, expand, reconnect } = useHub(
+    wsUrl,
+    token || undefined,
+  );
   const [selected, setSelected] = useState<SelectionTarget | null>(null);
   const [hovered, setHovered] = useState<SelectionTarget | null>(null);
   const [cameraGoal, setCameraGoal] = useState<CameraGoal | null>(null);
@@ -248,6 +255,17 @@ export function App() {
           <button type="button" className="btn" onClick={focusWorld}>
             World View
           </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setDraftUrl(wsUrl);
+              setDraftToken(token);
+              setConnOpen((o) => !o);
+            }}
+          >
+            Hub
+          </button>
           {status === 'disconnected' && (
             <button type="button" className="btn accent" onClick={reconnect}>
               Reconnect
@@ -255,6 +273,59 @@ export function App() {
           )}
         </div>
       </header>
+
+      {connOpen && (
+        <form
+          className="conn-popover"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const clean = draftUrl.trim() || defaultHubWsUrl();
+            window.localStorage.setItem('net-os.hubUrl', clean);
+            window.localStorage.setItem('net-os.clientToken', draftToken);
+            setWsUrl(clean);
+            setToken(draftToken);
+            setConnOpen(false);
+          }}
+        >
+          <div className="panel-title">Hub Connection</div>
+          <label className="conn-label">
+            WebSocket URL
+            <input
+              type="text"
+              className="search-input"
+              value={draftUrl}
+              onChange={(e) => setDraftUrl(e.target.value)}
+              placeholder="wss://hub.example.com/client"
+            />
+          </label>
+          <label className="conn-label">
+            Client Token (optional)
+            <input
+              type="password"
+              className="search-input"
+              value={draftToken}
+              onChange={(e) => setDraftToken(e.target.value)}
+              placeholder="NET_OS_CLIENT_TOKEN"
+            />
+          </label>
+          <div className="conn-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                window.localStorage.removeItem('net-os.hubUrl');
+                window.localStorage.removeItem('net-os.clientToken');
+                setConnOpen(false);
+              }}
+            >
+              Reset
+            </button>
+            <button type="submit" className="btn accent">
+              Connect
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Breadcrumbs bar */}
       {breadcrumbCity && (

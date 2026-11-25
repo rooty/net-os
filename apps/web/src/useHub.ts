@@ -28,13 +28,18 @@ export interface HubState {
 
 export function defaultHubWsUrl(): string {
   const params = new URLSearchParams(window.location.search);
-  const override = params.get('hub');
+  const override = params.get('hub') || window.localStorage.getItem('net-os.hubUrl');
   if (override) {
     const clean = override.replace(/\/+$/, '');
     return clean.endsWith(CLIENT_PATH) ? clean : clean + CLIENT_PATH;
   }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}${CLIENT_PATH}`;
+}
+
+export function defaultClientToken(): string {
+  const params = new URLSearchParams(window.location.search);
+  return params.get('token') ?? window.localStorage.getItem('net-os.clientToken') ?? '';
 }
 
 function mergeIntoHostMap(

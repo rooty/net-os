@@ -7,8 +7,9 @@ const HELP = `net-os hub: collects cities from agents and serves them to clients
 
 Usage: net-os-hub [options]
 
-  --host <addr>   interface to bind (default 127.0.0.1)
-  --port <n>      port (default ${DEFAULT_HUB_PORT})
+  --host <addr>     interface to bind (default 127.0.0.1)
+  --port <n>        port (default ${DEFAULT_HUB_PORT})
+  --static <dir>    serve built web UI from directory (or env NET_OS_STATIC_DIR)
   -h, --help
 
 Tokens are read from env: NET_OS_AGENT_TOKEN, NET_OS_CLIENT_TOKEN.
@@ -18,6 +19,7 @@ const { values } = parseArgs({
   options: {
     host: { type: 'string', default: '127.0.0.1' },
     port: { type: 'string', default: String(DEFAULT_HUB_PORT) },
+    static: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -48,6 +50,7 @@ const hub = await startHub({
   port,
   agentToken,
   clientToken,
+  staticDir: values.static ?? (process.env.NET_OS_STATIC_DIR || undefined),
   log: (msg) => console.log(`[hub] ${msg}`),
 });
 

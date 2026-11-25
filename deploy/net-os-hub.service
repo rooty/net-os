@@ -1,0 +1,16 @@
+[Unit]
+Description=net-os hub server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/net-os
+Environment=NET_OS_AGENT_TOKEN=change-me-agent-secret
+Environment=NET_OS_CLIENT_TOKEN=change-me-client-secret
+Environment=NET_OS_STATIC_DIR=/opt/net-os/apps/web/dist
+ExecStart=/usr/bin/node apps/hub/src/cli.ts --host 127.0.0.1 --port 7777
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

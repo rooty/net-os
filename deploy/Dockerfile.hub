@@ -1,0 +1,31 @@
+FROM node:22-alpine AS builder
+WORKDIR /app
+RUN corepack enable
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/layout/package.json packages/layout/
+COPY apps/hub/package.json apps/hub/
+COPY apps/web/package.json apps/web/
+RUN pnpm install --frozen-lockfile --filter @net-os/hub --filter @net-os/web
+
+COPY packages/ packages/
+COPY apps/web/ apps/web/
+RUN pnpm --filter @net-os/web build
+
+FROM node:22-alpine
+WORKDIR /app
+RUN corepack enable
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/protocol/package.json packages/protocol/
+COPY apps/hub/package.json apps/hub/
+RUN pnpm install --frozen-lockfile --prod --filter @net-os/hub
+
+COPY packages/protocol/src packages/protocol/src
+COPY apps/hub/src apps/hub/src
+COPY --from=builder /app/apps/web/dist apps/web/dist
+
+ENV NET_OS_STATIC_DIR=/app/apps/web/dist
+EXPOSE 7777
+CMD ["node", "apps/hub/src/cli.ts", "--host", "0.0.0.0", "--port", "7777"]

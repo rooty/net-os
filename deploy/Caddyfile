@@ -1,0 +1,3 @@
+{$NET_OS_DOMAIN:localhost} {
+  reverse_proxy hub:7777
+}

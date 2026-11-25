@@ -1,0 +1,15 @@
+[Unit]
+Description=net-os read-only filesystem agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/net-os
+Environment=NET_OS_AGENT_TOKEN=change-me-agent-secret
+ExecStart=/usr/bin/node apps/agent/src/cli.ts --hub wss://net-os.example.com --name my-host --root /home
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
