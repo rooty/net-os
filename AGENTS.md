@@ -1,6 +1,6 @@
 # Agent notes
 
-net-os renders networked file systems as 3D cities: a host is a city, a directory with subdirectories is a block, the files of one directory form a house, and each file is a floor. See `plan.md` for the roadmap.
+net-os renders networked file systems as 3D cities: a host is a city, a directory with subdirectories is a block, the files of one directory form a house, and each file is a floor.
 
 ## Layout
 
