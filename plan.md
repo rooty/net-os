@@ -44,26 +44,32 @@ flowchart LR
 - **Безопасность:** токен агента, токен клиента, TLS (`wss`) за пределами localhost. По умолчанию hub слушает только `127.0.0.1`.
 - **Общий пакет `protocol`:** типы сообщений и zod-схемы, единые для agent, hub и web.
 
-### Модель данных (черновик)
+### Модель данных (реализовано в `packages/protocol`)
 
 ```ts
-type NodeId = `${HostId}:${string}`; // hostId:/abs/path
+type NodeId = `${string}:${string}`; // hostId:/abs/path
 interface FsNode {
-  id: NodeId;
+  path: string;
+  parent: string | null;
   name: string;
-  kind: 'dir' | 'file' | 'symlink';
+  kind: 'dir' | 'file' | 'symlink' | 'other';
   size: number;
   mtime: number;
   ext?: string;
-  childrenLoaded?: boolean;
+  target?: string;
   childCount?: number;
-  totalSize?: number;
+  childrenLoaded?: boolean;
+  error?: string;
 }
+type FsDelta = { op: 'upsert'; node: FsNode } | { op: 'remove'; path: string };
 interface City {
   hostId: string;
   name: string;
+  platform?: string;
   online: boolean;
   roots: string[];
+  nodeCount: number;
+  lastSeen: number;
 }
 ```
 
@@ -71,27 +77,29 @@ interface City {
 
 ```
 net-os/
-  packages/protocol/   # типы и схемы сообщений
-  packages/layout/     # treemap: дерево -> кварталы/дома/этажи (чистые функции)
-  apps/agent/          # CLI: scan, watch, подключение к hub
-  apps/hub/            # WS-сервер, реестр городов
-  apps/web/            # R3F-клиент
+  packages/protocol/   # zod-схемы и типы сообщений (agent, hub, web)
+  packages/layout/     # treemap: дерево -> кварталы/дома/этажи и раскладка городов
+  apps/agent/          # CLI: scan, watch (fs.watch), подключение к hub
+  apps/hub/            # HTTP + WS-сервер, реестр городов, кэш, --static
+  apps/web/            # R3F-клиент (LOD, темы Night/Blueprint, поиск, крошки)
+  deploy/              # Dockerfiles, compose.yaml + Caddyfile, systemd-юниты
+  scripts/             # dev.ts (локальный запуск) и build-bin.ts (сборка через Bun)
 ```
 
 Инструменты: pnpm workspaces, TypeScript strict, Vitest, ESLint и Prettier.
 
 ## 4. Дорожная карта
 
-| Этап                          | Результат                                                                                                                    | Критерий готовности                                                                  |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| **0. Подготовка**             | git init, монорепо, линтер, Vitest, CI-скрипты, обновлённый AGENTS.md                                                        | `pnpm test`, `pnpm lint` и `pnpm dev` проходят                                       |
-| **1. Протокол + agent + hub** | `protocol`; agent сканирует каталог (глубина, игнор-лист, симлинки, ошибки доступа) и шлёт snapshot в hub; hub хранит города | 2 агента на одной машине (разные корни) видны как 2 города в hub; есть тесты сканера |
-| **2. Раскладка**              | `layout`: рекурсивный squarified treemap, дом = файлы каталога, высота по логарифмической шкале или агрегация                | детерминированный результат, нет пересечений (тесты)                                 |
-| **3. Web MVP**                | карта мира с городами, один город в 3D (InstancedMesh), камера, подсветка, инфопанель                                        | 50k файлов при 60 FPS                                                                |
-| **4. Навигация**              | вход в квартал → `expand`, хлебные крошки, поиск с перелётом камеры, цвет по типу файла                                      | можно найти и показать любой файл                                                    |
-| **5. Живые обновления**       | watcher → дельты → hub → web, анимация этажей, статус города online/offline                                                  | новый файл появляется меньше чем за 1 с                                              |
-| **6. Настоящая сеть**         | агенты на разных машинах, токены, `wss`, переподключение, docker/systemd для hub и agent                                     | 2+ физические машины видны одновременно                                              |
-| **7. Полировка**              | LOD, ночной стиль, опционально действия над файлами (с отдельными правами)                                                   | —                                                                                    |
+| Этап                          | Статус | Результат                                                                                                                    |
+| ----------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| **0. Подготовка**             | Готово | git init, монорепо, линтер, Vitest, скрипты, AGENTS.md                                                                       |
+| **1. Протокол + agent + hub** | Готово | `protocol`; agent сканирует каталог (глубина, игнор-лист, симлинки, ошибки) и шлёт snapshot в hub; hub хранит города         |
+| **2. Раскладка**              | Готово | `layout`: рекурсивный squarified treemap, дом = файлы каталога, агрегация этажей свыше `maxFloors`, `layoutWorld`            |
+| **3. Web MVP**                | Готово | карта мира с городами, рендер через `InstancedMesh`, камера, подсветка, инфопанель                                           |
+| **4. Навигация**              | Готово | двойной клик по кварталу → `expand`, хлебные крошки, поиск (`/` / `⌘K`) с перелётом камеры, цвет по типу файла               |
+| **5. Живые обновления**       | Готово | `fs.watch` → `agent.delta` → hub → `hub.delta` → web, подсветка новых этажей, статус города online/offline                   |
+| **6. Настоящая сеть**         | Готово | токены, `--static` раздача UI из hub, форма подключения в UI, Docker + Caddy (`wss://`), systemd и сборка бинарников (`bun`) |
+| **7. Полировка**              | Готово | LOD (агрегация домов на дальней дистанции), темы `Night` / `Blueprint`, строка наведения и статистика по городам             |
 
 ## 5. Риски
 
